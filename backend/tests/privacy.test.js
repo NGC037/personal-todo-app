@@ -1,5 +1,5 @@
 /**
- * Privacy isolation test for /api/tasks.
+ * Privacy & security test suite for /api/tasks, /api/users, and /api/auth.
  *
  * Run with:
  *   npm test
@@ -49,10 +49,19 @@ function matchesFilter(doc, filter) {
       !(cond instanceof mongoose.Types.ObjectId) &&
       !(cond instanceof Date)
     ) {
+      if ('$in' in cond) {
+        const list = cond.$in.map(String);
+        if (!list.includes(String(val))) return false;
+      }
       if ('$ne' in cond && String(val) === String(cond.$ne)) return false;
       if ('$lt' in cond && (!(val instanceof Date) || !(val < cond.$lt))) return false;
       if ('$gte' in cond && (!(val instanceof Date) || !(val >= cond.$gte))) return false;
       if ('$lte' in cond && (!(val instanceof Date) || !(val <= cond.$lte))) return false;
+      continue;
+    }
+
+    if (Array.isArray(val)) {
+      if (!val.includes(cond)) return false;
       continue;
     }
 
@@ -78,11 +87,15 @@ function setupInMemoryModels() {
     userFindOne: User.findOne,
     userFindById: User.findById,
     userCreate: User.create,
+    userDeleteOne: User.deleteOne,
     taskCreate: Task.create,
     taskFind: Task.find,
     taskFindOne: Task.findOne,
     taskFindOneAndDelete: Task.findOneAndDelete,
     taskCountDocuments: Task.countDocuments,
+    taskDistinct: Task.distinct,
+    taskUpdateMany: Task.updateMany,
+    taskDeleteMany: Task.deleteMany,
   };
 
   async function persistUser(doc) {
@@ -132,6 +145,18 @@ function setupInMemoryModels() {
     return doc;
   };
 
+  User.deleteOne = async (filter) => {
+    let deletedCount = 0;
+    for (const [id, user] of userStore.entries()) {
+      if (matchesFilter(user, filter)) {
+        userStore.delete(id);
+        deletedCount += 1;
+        break;
+      }
+    }
+    return { deletedCount };
+  };
+
   Task.create = async (data) => {
     const doc = new Task(data);
     await doc.validate();
@@ -175,19 +200,62 @@ function setupInMemoryModels() {
   Task.countDocuments = async (filter) =>
     taskStore.filter((t) => matchesFilter(t, filter)).length;
 
+  Task.distinct = async (field, filter) => {
+    const values = new Set();
+    for (const doc of taskStore) {
+      if (!matchesFilter(doc, filter)) continue;
+      const v = doc[field];
+      if (Array.isArray(v)) {
+        v.forEach((item) => values.add(item));
+      } else if (v !== undefined && v !== null) {
+        values.add(v);
+      }
+    }
+    return Array.from(values);
+  };
+
+  Task.updateMany = async (filter, update) => {
+    let matchedCount = 0;
+    let modifiedCount = 0;
+    for (const doc of taskStore) {
+      if (!matchesFilter(doc, filter)) continue;
+      matchedCount += 1;
+      if (update && update.$set) {
+        Object.assign(doc, update.$set);
+        modifiedCount += 1;
+      }
+    }
+    return { matchedCount, modifiedCount };
+  };
+
+  Task.deleteMany = async (filter) => {
+    let deletedCount = 0;
+    for (let i = taskStore.length - 1; i >= 0; i -= 1) {
+      if (matchesFilter(taskStore[i], filter)) {
+        taskStore.splice(i, 1);
+        deletedCount += 1;
+      }
+    }
+    return { deletedCount };
+  };
+
   return () => {
     User.findOne = originals.userFindOne;
     User.findById = originals.userFindById;
     User.create = originals.userCreate;
+    User.deleteOne = originals.userDeleteOne;
     Task.create = originals.taskCreate;
     Task.find = originals.taskFind;
     Task.findOne = originals.taskFindOne;
     Task.findOneAndDelete = originals.taskFindOneAndDelete;
     Task.countDocuments = originals.taskCountDocuments;
+    Task.distinct = originals.taskDistinct;
+    Task.updateMany = originals.taskUpdateMany;
+    Task.deleteMany = originals.taskDeleteMany;
   };
 }
 
-test('User B cannot view, modify, toggle, delete, or list User A tasks', async (t) => {
+test('User privacy isolation and backend security hardening', async (t) => {
   const mongoUri = process.env.TEST_MONGO_URI || process.env.MONGO_URI;
   const createdUserIds = [];
   let restoreInMemory = null;
@@ -247,7 +315,8 @@ test('User B cannot view, modify, toggle, delete, or list User A tasks', async (
     'Content-Type': 'application/json',
   };
 
-  // 2. User A creates a task
+  // 2. User A creates a tagged overdue task; User B creates their own task
+  const pastDue = new Date(Date.now() - 2 * 3600000).toISOString();
   const createRes = await fetch(`${baseUrl}/api/tasks`, {
     method: 'POST',
     headers: headersA,
@@ -255,59 +324,136 @@ test('User B cannot view, modify, toggle, delete, or list User A tasks', async (
       title: 'Private Task for User A',
       description: 'Sensitive details',
       priority: 'high',
+      tags: ['SecretTag', 'Finance'],
+      dueDate: pastDue,
     }),
   });
   assert.equal(createRes.status, 201);
-  const createBody = await createRes.json();
-  const taskA = createBody.task;
+  const taskA = (await createRes.json()).task;
   assert.equal(String(taskA.user), String(userA.user._id));
 
+  const createBRes = await fetch(`${baseUrl}/api/tasks`, {
+    method: 'POST',
+    headers: headersB,
+    body: JSON.stringify({
+      title: 'User B Own Task',
+      tags: ['Personal'],
+    }),
+  });
+  assert.equal(createBRes.status, 201);
+  const taskB = (await createBRes.json()).task;
+
   // 3. User B gets 404 on GET, PUT, PATCH toggle, and DELETE for User A's task
-  const getByIdRes = await fetch(`${baseUrl}/api/tasks/${taskA._id}`, {
-    headers: headersB,
-  });
-  assert.equal(getByIdRes.status, 404);
+  assert.equal(
+    (await fetch(`${baseUrl}/api/tasks/${taskA._id}`, { headers: headersB })).status,
+    404
+  );
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/api/tasks/${taskA._id}`, {
+        method: 'PUT',
+        headers: headersB,
+        body: JSON.stringify({ title: 'Tampered Title' }),
+      })
+    ).status,
+    404
+  );
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/api/tasks/${taskA._id}/toggle`, {
+        method: 'PATCH',
+        headers: headersB,
+      })
+    ).status,
+    404
+  );
+  assert.equal(
+    (
+      await fetch(`${baseUrl}/api/tasks/${taskA._id}`, {
+        method: 'DELETE',
+        headers: headersB,
+      })
+    ).status,
+    404
+  );
 
-  const putRes = await fetch(`${baseUrl}/api/tasks/${taskA._id}`, {
-    method: 'PUT',
-    headers: headersB,
-    body: JSON.stringify({ title: 'Tampered Title' }),
-  });
-  assert.equal(putRes.status, 404);
-
-  const toggleRes = await fetch(`${baseUrl}/api/tasks/${taskA._id}/toggle`, {
-    method: 'PATCH',
-    headers: headersB,
-  });
-  assert.equal(toggleRes.status, 404);
-
-  const deleteRes = await fetch(`${baseUrl}/api/tasks/${taskA._id}`, {
-    method: 'DELETE',
-    headers: headersB,
-  });
-  assert.equal(deleteRes.status, 404);
-
-  // 4. User B does not see User A's task in their task list or summary
-  const listBRes = await fetch(`${baseUrl}/api/tasks`, { headers: headersB });
-  assert.equal(listBRes.status, 200);
-  const listBBody = await listBRes.json();
+  // 4. User B does not see User A's task in list, tag filter, summary, tags, or notifications
+  const listBBody = await (
+    await fetch(`${baseUrl}/api/tasks`, { headers: headersB })
+  ).json();
   assert.equal(
     listBBody.tasks.some((task) => String(task._id) === String(taskA._id)),
     false
   );
-  assert.equal(listBBody.tasks.length, 0);
+  assert.equal(listBBody.tasks.length, 1);
 
-  const summaryBRes = await fetch(`${baseUrl}/api/tasks/summary`, { headers: headersB });
-  assert.equal(summaryBRes.status, 200);
-  const summaryBBody = await summaryBRes.json();
+  const tagFilterB = await (
+    await fetch(`${baseUrl}/api/tasks?tag=secrettag`, { headers: headersB })
+  ).json();
+  assert.equal(tagFilterB.count, 0);
+
+  const tagsBBody = await (
+    await fetch(`${baseUrl}/api/tasks/tags`, { headers: headersB })
+  ).json();
+  assert.deepEqual(tagsBBody.tags, ['personal']);
+
+  const notifBBody = await (
+    await fetch(`${baseUrl}/api/tasks/notifications`, { headers: headersB })
+  ).json();
+  assert.equal(notifBBody.count, 0);
+
+  const summaryBBody = await (
+    await fetch(`${baseUrl}/api/tasks/summary`, { headers: headersB })
+  ).json();
   assert.deepEqual(summaryBBody.summary, {
-    pending: 0,
+    pending: 1,
     completed: 0,
     overdue: 0,
     upcoming: 0,
   });
 
-  // 5. Confirm User A's task is still intact and unmodified
+  // 5. Bulk actions isolation: User B cannot bulk-complete or bulk-delete User A's task
+  const bulkCompleteB = await fetch(`${baseUrl}/api/tasks/bulk/complete`, {
+    method: 'PATCH',
+    headers: headersB,
+    body: JSON.stringify({ ids: [taskA._id], completed: true }),
+  });
+  assert.equal(bulkCompleteB.status, 200);
+  const bulkCompleteBBody = await bulkCompleteB.json();
+  assert.equal(bulkCompleteBBody.matchedCount, 0);
+  assert.equal(bulkCompleteBBody.modifiedCount, 0);
+
+  const bulkDeleteB = await fetch(`${baseUrl}/api/tasks/bulk`, {
+    method: 'DELETE',
+    headers: headersB,
+    body: JSON.stringify({ ids: [taskA._id] }),
+  });
+  assert.equal(bulkDeleteB.status, 200);
+  const bulkDeleteBBody = await bulkDeleteB.json();
+  assert.equal(bulkDeleteBBody.deletedCount, 0);
+
+  // 6. Account deletion isolation: deleting User B removes only B & B's tasks, leaving A intact
+  const badDeleteB = await fetch(`${baseUrl}/api/users/account`, {
+    method: 'DELETE',
+    headers: headersB,
+    body: JSON.stringify({ password: 'wrongpassword' }),
+  });
+  assert.equal(badDeleteB.status, 400);
+
+  const okDeleteB = await fetch(`${baseUrl}/api/users/account`, {
+    method: 'DELETE',
+    headers: headersB,
+    body: JSON.stringify({ password: 'password123' }),
+  });
+  assert.equal(okDeleteB.status, 200);
+
+  // User B's token is no longer valid
+  assert.equal(
+    (await fetch(`${baseUrl}/api/auth/me`, { headers: headersB })).status,
+    401
+  );
+
+  // User A's task is still intact and unmodified
   const getARes = await fetch(`${baseUrl}/api/tasks/${taskA._id}`, {
     headers: headersA,
   });
@@ -315,4 +461,33 @@ test('User B cannot view, modify, toggle, delete, or list User A tasks', async (
   const getABody = await getARes.json();
   assert.equal(getABody.task.title, 'Private Task for User A');
   assert.equal(getABody.task.completed, false);
+  assert.deepEqual(getABody.task.tags, ['secrettag', 'finance']);
+
+  // Verify B's task ID was removed
+  assert.equal(
+    (await fetch(`${baseUrl}/api/tasks/${taskB._id}`, { headers: headersA })).status,
+    404
+  );
+
+  // 7. NoSQL injection & oversized payload hardening checks
+  const nosqlLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: { $ne: null },
+      password: { $gt: '' },
+    }),
+  });
+  assert.equal(nosqlLogin.status, 400);
+  const nosqlBody = await nosqlLogin.json();
+  assert.equal(nosqlBody.success, false);
+
+  const oversizedRes = await fetch(`${baseUrl}/api/tasks`, {
+    method: 'POST',
+    headers: headersA,
+    body: JSON.stringify({ title: 'x'.repeat(25000) }),
+  });
+  assert.equal(oversizedRes.status, 413);
+  const oversizedBody = await oversizedRes.json();
+  assert.equal(oversizedBody.success, false);
 });

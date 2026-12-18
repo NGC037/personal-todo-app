@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
+import AuthLayout from '../components/AuthLayout';
+import { PageSkeleton } from '../components/Skeletons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getApiErrorMessage, isValidEmail } from '../utils/validation';
@@ -18,11 +20,7 @@ export default function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (loading) {
-    return (
-      <div className="page-loading" role="status" aria-live="polite">
-        Loading...
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (user) {
@@ -79,125 +77,124 @@ export default function RegisterPage() {
   }
 
   return (
-    <section className="auth-container">
-      <div className="card auth-card">
-        <h1>Create account</h1>
-        <p className="subtitle">Start organizing your personal tasks.</p>
-
-        {apiError && (
-          <div className="alert alert-error" role="alert">
-            {apiError}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="form" noValidate>
-          <div className="field">
-            <label htmlFor="register-name">Name</label>
-            <input
-              id="register-name"
-              type="text"
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (fieldErrors.name) {
-                  setFieldErrors((prev) => ({ ...prev, name: '' }));
-                }
-                if (apiError) setApiError('');
-              }}
-              placeholder="Jane Doe"
-              autoComplete="name"
-              disabled={submitting}
-              aria-invalid={Boolean(fieldErrors.name)}
-              aria-describedby={fieldErrors.name ? 'register-name-error' : undefined}
-              className={fieldErrors.name ? 'input-error' : undefined}
-            />
-            {fieldErrors.name && (
-              <span id="register-name-error" className="field-error" role="alert">
-                {fieldErrors.name}
-              </span>
-            )}
-          </div>
-
-          <div className="field">
-            <label htmlFor="register-email">Email</label>
-            <input
-              id="register-email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (fieldErrors.email) {
-                  setFieldErrors((prev) => ({ ...prev, email: '' }));
-                }
-                if (apiError) setApiError('');
-              }}
-              placeholder="you@example.com"
-              autoComplete="email"
-              disabled={submitting}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? 'register-email-error' : undefined}
-              className={fieldErrors.email ? 'input-error' : undefined}
-            />
-            {fieldErrors.email && (
-              <span id="register-email-error" className="field-error" role="alert">
-                {fieldErrors.email}
-              </span>
-            )}
-          </div>
-
-          <div className="field">
-            <label htmlFor="register-password">Password</label>
-            <div className="input-group">
-              <input
-                id="register-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (fieldErrors.password) {
-                    setFieldErrors((prev) => ({ ...prev, password: '' }));
-                  }
-                  if (apiError) setApiError('');
-                }}
-                placeholder="At least 6 characters"
-                autoComplete="new-password"
-                disabled={submitting}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={
-                  fieldErrors.password ? 'register-password-error' : 'register-password-hint'
-                }
-                className={fieldErrors.password ? 'input-error' : undefined}
-              />
-              <button
-                type="button"
-                className="btn-toggle-visibility"
-                onClick={() => setShowPassword((prev) => !prev)}
-                disabled={submitting}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-            {fieldErrors.password ? (
-              <span id="register-password-error" className="field-error" role="alert">
-                {fieldErrors.password}
-              </span>
-            ) : (
-              <span id="register-password-hint" className="field-hint">
-                Minimum 6 characters
-              </span>
-            )}
-          </div>
-
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Creating account...' : 'Create account'}
-          </button>
-        </form>
-
-        <p className="auth-footer">
+    <AuthLayout
+      title="Create account"
+      subtitle="Start organizing your personal tasks."
+      footer={
+        <>
           Already have an account? <Link to="/login">Sign in</Link>
-        </p>
-      </div>
-    </section>
+        </>
+      }
+    >
+      {apiError && (
+        <div className="alert alert-error" role="alert">
+          {apiError}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="form" noValidate>
+        <div className="field">
+          <label htmlFor="register-name">Name</label>
+          <input
+            id="register-name"
+            type="text"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (fieldErrors.name) {
+                setFieldErrors((prev) => ({ ...prev, name: '' }));
+              }
+              if (apiError) setApiError('');
+            }}
+            placeholder="Jane Doe"
+            autoComplete="name"
+            disabled={submitting}
+            aria-invalid={Boolean(fieldErrors.name)}
+            aria-describedby={fieldErrors.name ? 'register-name-error' : undefined}
+            className={fieldErrors.name ? 'input-error' : undefined}
+          />
+          {fieldErrors.name && (
+            <span id="register-name-error" className="field-error" role="alert">
+              {fieldErrors.name}
+            </span>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="register-email">Email</label>
+          <input
+            id="register-email"
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email) {
+                setFieldErrors((prev) => ({ ...prev, email: '' }));
+              }
+              if (apiError) setApiError('');
+            }}
+            placeholder="you@example.com"
+            autoComplete="email"
+            disabled={submitting}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? 'register-email-error' : undefined}
+            className={fieldErrors.email ? 'input-error' : undefined}
+          />
+          {fieldErrors.email && (
+            <span id="register-email-error" className="field-error" role="alert">
+              {fieldErrors.email}
+            </span>
+          )}
+        </div>
+
+        <div className="field">
+          <label htmlFor="register-password">Password</label>
+          <div className="input-group">
+            <input
+              id="register-password"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: '' }));
+                }
+                if (apiError) setApiError('');
+              }}
+              placeholder="At least 6 characters"
+              autoComplete="new-password"
+              disabled={submitting}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={
+                fieldErrors.password ? 'register-password-error' : 'register-password-hint'
+              }
+              className={fieldErrors.password ? 'input-error' : undefined}
+            />
+            <button
+              type="button"
+              className="btn-toggle-visibility"
+              onClick={() => setShowPassword((prev) => !prev)}
+              disabled={submitting}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
+          </div>
+          {fieldErrors.password ? (
+            <span id="register-password-error" className="field-error" role="alert">
+              {fieldErrors.password}
+            </span>
+          ) : (
+            <span id="register-password-hint" className="field-hint">
+              Minimum 6 characters
+            </span>
+          )}
+        </div>
+
+        <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+          {submitting ? 'Creating account...' : 'Create account'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

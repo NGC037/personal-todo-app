@@ -1,18 +1,16 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const {
+  MAX_PASSWORD_LENGTH,
+  sendError,
+  validateEmail,
+  validateName,
+  validatePassword,
+} = require('../utils/validation');
 
 function signToken(userId) {
   return jwt.sign({ id: userId }, process.env.JWT_SECRET, {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  });
-}
-
-function sendError(res, statusCode, message) {
-  return res.status(statusCode).json({
-    success: false,
-    message,
   });
 }
 
@@ -23,26 +21,30 @@ async function register(req, res, next) {
   try {
     const { name, email, password } = req.body || {};
 
-    if (typeof name !== 'string' || !name.trim()) {
-      return sendError(res, 400, 'Name is required');
-    }
-    if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-      return sendError(res, 400, 'Please provide a valid email address');
-    }
-    if (typeof password !== 'string' || password.length < 6) {
-      return sendError(res, 400, 'Password must be at least 6 characters long');
+    const nameCheck = validateName(name);
+    if (!nameCheck.valid) {
+      return sendError(res, 400, nameCheck.message);
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const existingUser = await User.findOne({ email: normalizedEmail });
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      return sendError(res, 400, emailCheck.message);
+    }
+
+    const passwordCheck = validatePassword(password);
+    if (!passwordCheck.valid) {
+      return sendError(res, 400, passwordCheck.message);
+    }
+
+    const existingUser = await User.findOne({ email: emailCheck.value });
     if (existingUser) {
       return sendError(res, 409, 'An account with this email already exists');
     }
 
     const user = await User.create({
-      name: name.trim(),
-      email: normalizedEmail,
-      password,
+      name: nameCheck.value,
+      email: emailCheck.value,
+      password: passwordCheck.value,
     });
 
     const token = signToken(user._id);
@@ -67,13 +69,18 @@ async function login(req, res, next) {
       typeof email !== 'string' ||
       !email.trim() ||
       typeof password !== 'string' ||
-      !password
+      !password ||
+      password.length > MAX_PASSWORD_LENGTH
     ) {
-      return sendError(res, 400, 'Email and password are required');
+      return sendError(res, 400, 'Valid email and password are required');
     }
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const user = await User.findOne({ email: normalizedEmail }).select('+password');
+    const emailCheck = validateEmail(email);
+    if (!emailCheck.valid) {
+      return sendError(res, 400, emailCheck.message);
+    }
+
+    const user = await User.findOne({ email: emailCheck.value }).select('+password');
 
     if (!user || !(await user.comparePassword(password))) {
       return sendError(res, 401, 'Invalid email or password');

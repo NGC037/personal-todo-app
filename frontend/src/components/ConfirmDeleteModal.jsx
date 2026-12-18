@@ -1,102 +1,88 @@
 import { useEffect, useState } from 'react';
 import { getApiErrorMessage } from '../utils/validation';
+import Modal from './Modal';
 
-export default function ConfirmDeleteModal({ task, onClose, onConfirm }) {
+export default function ConfirmDeleteModal({
+  task,
+  bulkCount = 0,
+  onClose,
+  onConfirm,
+}) {
+  const isOpen = Boolean(task) || bulkCount > 0;
   const [deleting, setDeleting] = useState(false);
   const [apiError, setApiError] = useState('');
 
   useEffect(() => {
-    if (!task) return;
+    if (!isOpen) return;
     setDeleting(false);
     setApiError('');
-  }, [task]);
-
-  useEffect(() => {
-    if (!task) return undefined;
-
-    function handleKeyDown(event) {
-      if (event.key === 'Escape' && !deleting) {
-        onClose();
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [task, deleting, onClose]);
-
-  if (!task) return null;
+  }, [isOpen, task, bulkCount]);
 
   async function handleConfirm() {
     setApiError('');
     setDeleting(true);
     try {
-      await onConfirm(task._id);
+      await onConfirm(task ? task._id : null);
       onClose();
     } catch (err) {
-      setApiError(getApiErrorMessage(err, 'Failed to delete task.'));
+      setApiError(
+        getApiErrorMessage(
+          err,
+          bulkCount > 0 ? 'Failed to delete selected tasks.' : 'Failed to delete task.'
+        )
+      );
     } finally {
       setDeleting(false);
     }
   }
 
   return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onClick={() => {
-        if (!deleting) onClose();
-      }}
+    <Modal
+      isOpen={isOpen}
+      titleId="delete-modal-title"
+      title={bulkCount > 0 ? `Delete ${bulkCount} Tasks` : 'Delete Task'}
+      onClose={onClose}
+      disableClose={deleting}
+      size="sm"
     >
-      <div
-        className="modal-card modal-card-sm"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2 id="delete-modal-title">Delete Task</h2>
-          <button
-            type="button"
-            className="btn-icon"
-            onClick={onClose}
-            disabled={deleting}
-            aria-label="Close modal"
-          >
-            &times;
-          </button>
+      {apiError && (
+        <div className="alert alert-error" role="alert">
+          {apiError}
         </div>
+      )}
 
-        {apiError && (
-          <div className="alert alert-error" role="alert">
-            {apiError}
-          </div>
+      <p className="confirm-text">
+        {bulkCount > 0 ? (
+          <>
+            Are you sure you want to delete <strong>{bulkCount}</strong> selected task
+            {bulkCount === 1 ? '' : 's'}? This action cannot be undone.
+          </>
+        ) : (
+          <>
+            Are you sure you want to delete <strong>{task?.title}</strong>?
+          </>
         )}
+      </p>
 
-        <p className="confirm-text">
-          Are you sure you want to delete <strong>{task.title}</strong>? This action
-          cannot be undone.
-        </p>
-
-        <div className="modal-actions">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onClose}
-            disabled={deleting}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn btn-danger"
-            onClick={handleConfirm}
-            disabled={deleting}
-          >
-            {deleting ? 'Deleting...' : 'Delete'}
-          </button>
-        </div>
+      <div className="modal-actions">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          data-autofocus="true"
+          onClick={onClose}
+          disabled={deleting}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="btn btn-danger"
+          onClick={handleConfirm}
+          disabled={deleting}
+        >
+          {deleting ? 'Deleting...' : 'Delete'}
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

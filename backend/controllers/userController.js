@@ -1,13 +1,12 @@
 const User = require('../models/User');
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function sendError(res, statusCode, message) {
-  return res.status(statusCode).json({
-    success: false,
-    message,
-  });
-}
+const Task = require('../models/Task');
+const {
+  MAX_PASSWORD_LENGTH,
+  sendError,
+  validateEmail,
+  validateName,
+  validatePassword,
+} = require('../utils/validation');
 
 /**
  * Return the authenticated user's profile.
@@ -24,9 +23,10 @@ function getProfile(req, res) {
  */
 async function updateProfile(req, res, next) {
   try {
-    const { name, email } = req.body || {};
-    const hasName = Object.prototype.hasOwnProperty.call(req.body || {}, 'name');
-    const hasEmail = Object.prototype.hasOwnProperty.call(req.body || {}, 'email');
+    const body = req.body || {};
+    const { name, email } = body;
+    const hasName = Object.prototype.hasOwnProperty.call(body, 'name');
+    const hasEmail = Object.prototype.hasOwnProperty.call(body, 'email');
 
     if (!hasName && !hasEmail) {
       return sendError(res, 400, 'Please provide name or email to update');
@@ -38,20 +38,21 @@ async function updateProfile(req, res, next) {
     }
 
     if (hasName) {
-      if (typeof name !== 'string' || !name.trim()) {
-        return sendError(res, 400, 'Name is required');
+      const nameCheck = validateName(name);
+      if (!nameCheck.valid) {
+        return sendError(res, 400, nameCheck.message);
       }
-      user.name = name.trim();
+      user.name = nameCheck.value;
     }
 
     if (hasEmail) {
-      if (typeof email !== 'string' || !EMAIL_REGEX.test(email.trim())) {
-        return sendError(res, 400, 'Please provide a valid email address');
+      const emailCheck = validateEmail(email);
+      if (!emailCheck.valid) {
+        return sendError(res, 400, emailCheck.message);
       }
 
-      const normalizedEmail = email.trim().toLowerCase();
       const existingUser = await User.findOne({
-        email: normalizedEmail,
+        email: emailCheck.value,
         _id: { $ne: req.user._id },
       });
 
@@ -59,7 +60,7 @@ async function updateProfile(req, res, next) {
         return sendError(res, 409, 'Email is already in use by another account');
       }
 
-      user.email = normalizedEmail;
+      user.email = emailCheck.value;
     }
 
     await user.save();
@@ -83,14 +84,14 @@ async function changePassword(req, res, next) {
     if (
       typeof currentPassword !== 'string' ||
       !currentPassword ||
-      typeof newPassword !== 'string' ||
-      !newPassword
+      currentPassword.length > MAX_PASSWORD_LENGTH
     ) {
-      return sendError(res, 400, 'Current password and new password are required');
+      return sendError(res, 400, 'Valid current password is required');
     }
 
-    if (newPassword.length < 6) {
-      return sendError(res, 400, 'New password must be at least 6 characters long');
+    const newPasswordCheck = validatePassword(newPassword, 'New password');
+    if (!newPasswordCheck.valid) {
+      return sendError(res, 400, newPasswordCheck.message);
     }
 
     const user = await User.findById(req.user._id).select('+password');
@@ -103,7 +104,7 @@ async function changePassword(req, res, next) {
       return sendError(res, 400, 'Current password is incorrect');
     }
 
-    user.password = newPassword;
+    user.password = newPasswordCheck.value;
     await user.save();
 
     return res.status(200).json({
@@ -115,8 +116,46 @@ async function changePassword(req, res, next) {
   }
 }
 
+/**
+ * Permanently delete the authenticated user's account and all of their tasks.
+ */
+async function deleteAccount(req, res, next) {
+  try {
+    const { password } = req.body || {};
+
+    if (
+      typeof password !== 'string' ||
+      !password ||
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      return sendError(res, 400, 'Valid password is required to delete your account');
+    }
+
+    const user = await User.findById(req.user._id).select('+password');
+    if (!user) {
+      return sendError(res, 404, 'User not found');
+    }
+
+    const isMatch = await user.comparePassword(password);
+    if (!isMatch) {
+      return sendError(res, 400, 'Password is incorrect');
+    }
+
+    await Task.deleteMany({ user: req.user._id });
+    await User.deleteOne({ _id: req.user._id });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Account and all associated tasks deleted successfully',
+    });
+  } catch (error) {
+    return next(error);
+  }
+}
+
 module.exports = {
   getProfile,
   updateProfile,
   changePassword,
+  deleteAccount,
 };

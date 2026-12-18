@@ -1,12 +1,21 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../api/axios';
+import Modal from '../components/Modal';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import {
+  formatMemberSince,
+  getAvatarColor,
+  getInitials,
+  getPasswordStrength,
+} from '../utils/userUtils';
 import { getApiErrorMessage, isValidEmail } from '../utils/validation';
 
 export default function ProfilePage() {
-  const { user, setUser } = useAuth();
+  const { user, setUser, logout } = useAuth();
   const toast = useToast();
+  const navigate = useNavigate();
 
   // Profile form state
   const [name, setName] = useState(user?.name || '');
@@ -25,6 +34,12 @@ export default function ProfilePage() {
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+
+  // Delete account modal state
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     setName(user?.name || '');
@@ -127,11 +142,56 @@ export default function ProfilePage() {
     }
   }
 
+  function openDeleteModal() {
+    setDeletePassword('');
+    setDeleteError('');
+    setIsDeleteModalOpen(true);
+  }
+
+  async function handleDeleteAccount(event) {
+    event.preventDefault();
+    setDeleteError('');
+
+    if (!deletePassword) {
+      setDeleteError('Please enter your password to confirm account deletion.');
+      return;
+    }
+
+    setDeletingAccount(true);
+    try {
+      await api.delete('/users/account', {
+        data: { password: deletePassword },
+      });
+      logout();
+      toast.info('Your account and all tasks have been deleted.');
+      navigate('/login', { replace: true });
+    } catch (err) {
+      setDeleteError(getApiErrorMessage(err, 'Failed to delete account.'));
+    } finally {
+      setDeletingAccount(false);
+    }
+  }
+
+  const strength = getPasswordStrength(newPassword);
+  const avatarColor = getAvatarColor(user?.email || user?.name);
+  const avatarInitials = getInitials(user?.name);
+  const memberSince = formatMemberSince(user?.createdAt);
+
   return (
     <section className="page-container profile-page">
-      <div className="profile-header">
-        <h1>Account Settings</h1>
-        <p className="subtitle">Manage your profile information and password.</p>
+      <div className="card profile-summary-card">
+        <div
+          className="profile-avatar-lg"
+          style={{ backgroundColor: avatarColor }}
+          aria-hidden="true"
+        >
+          {avatarInitials}
+        </div>
+        <div className="profile-summary-info">
+          <h1>{user?.name || 'Account Settings'}</h1>
+          <p className="profile-summary-email">{user?.email}</p>
+          <p className="profile-member-since">Member since {memberSince}</p>
+        </div>
       </div>
 
       <div className="profile-grid">
@@ -309,6 +369,25 @@ export default function ProfilePage() {
                 }
                 className={passwordFieldErrors.newPassword ? 'input-error' : undefined}
               />
+              {newPassword && (
+                <div className="password-strength" aria-live="polite">
+                  <div className="strength-bars" aria-hidden="true">
+                    {[1, 2, 3, 4].map((segment) => (
+                      <span
+                        key={segment}
+                        className={`strength-bar${
+                          strength.score >= segment
+                            ? ` strength-bar-${strength.tone}`
+                            : ''
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className={`strength-label strength-label-${strength.tone}`}>
+                    Strength: {strength.label}
+                  </span>
+                </div>
+              )}
               {passwordFieldErrors.newPassword && (
                 <span id="new-password-error" className="field-error" role="alert">
                   {passwordFieldErrors.newPassword}
@@ -363,6 +442,82 @@ export default function ProfilePage() {
           </form>
         </div>
       </div>
+
+      <div className="card danger-zone-card">
+        <div className="danger-zone-content">
+          <div>
+            <h2>Danger Zone</h2>
+            <p className="subtitle">
+              Permanently delete your account and all of your tasks. This cannot be
+              undone.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn btn-danger"
+            onClick={openDeleteModal}
+          >
+            Delete my account
+          </button>
+        </div>
+      </div>
+
+      <Modal
+        isOpen={isDeleteModalOpen}
+        titleId="delete-account-title"
+        title="Delete Account"
+        onClose={() => setIsDeleteModalOpen(false)}
+        disableClose={deletingAccount}
+        size="sm"
+      >
+        {deleteError && (
+          <div className="alert alert-error" role="alert">
+            {deleteError}
+          </div>
+        )}
+
+        <p className="confirm-text">
+          This will permanently remove your account and delete all of your tasks. Enter
+          your password to confirm.
+        </p>
+
+        <form onSubmit={handleDeleteAccount} className="form" noValidate>
+          <div className="field">
+            <label htmlFor="delete-account-password">Password</label>
+            <input
+              id="delete-account-password"
+              data-autofocus="true"
+              type="password"
+              value={deletePassword}
+              onChange={(e) => {
+                setDeletePassword(e.target.value);
+                if (deleteError) setDeleteError('');
+              }}
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              disabled={deletingAccount}
+            />
+          </div>
+
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setIsDeleteModalOpen(false)}
+              disabled={deletingAccount}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-danger"
+              disabled={deletingAccount}
+            >
+              {deletingAccount ? 'Deleting...' : 'Delete my account'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }

@@ -13,14 +13,28 @@ export default function ToastContainer({ toasts, onDismiss }) {
             aria-live={isError ? 'assertive' : 'polite'}
           >
             <span className="toast-message">{toast.message}</span>
-            <button
-              type="button"
-              className="toast-close"
-              onClick={() => onDismiss(toast.id)}
-              aria-label="Dismiss notification"
-            >
-              &times;
-            </button>
+            <div className="toast-controls">
+              {toast.actionLabel && toast.onAction && (
+                <button
+                  type="button"
+                  className="toast-action"
+                  onClick={() => {
+                    onDismiss(toast.id);
+                    toast.onAction();
+                  }}
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                className="toast-close"
+                onClick={() => onDismiss(toast.id)}
+                aria-label="Dismiss notification"
+              >
+                &times;
+              </button>
+            </div>
           </div>
         );
       })}

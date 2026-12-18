@@ -28,6 +28,10 @@ const taskSchema = new mongoose.Schema(
       },
       default: 'medium',
     },
+    tags: {
+      type: [String],
+      default: [],
+    },
     dueDate: {
       type: Date,
       default: null,
@@ -59,6 +63,7 @@ const taskSchema = new mongoose.Schema(
 );
 
 taskSchema.index({ user: 1, completed: 1, dueDate: 1 });
+taskSchema.index({ user: 1, tags: 1 });
 
 module.exports = mongoose.model('Task', taskSchema);
 module.exports.TASK_PRIORITIES = TASK_PRIORITIES;

@@ -19,11 +19,28 @@ export function ToastProvider({ children }) {
   }, []);
 
   const showToast = useCallback(
-    (message, type = 'info', duration = DEFAULT_DURATION_MS) => {
+    (message, type = 'info', durationOrOptions = DEFAULT_DURATION_MS, maybeOptions = {}) => {
       if (!message) return null;
 
+      let duration = DEFAULT_DURATION_MS;
+      let options = maybeOptions;
+      if (typeof durationOrOptions === 'object' && durationOrOptions !== null) {
+        options = durationOrOptions;
+        duration = options.duration ?? DEFAULT_DURATION_MS;
+      } else if (typeof durationOrOptions === 'number') {
+        duration = durationOrOptions;
+      }
+
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
+      const toastItem = {
+        id,
+        message,
+        type,
+        actionLabel: options?.actionLabel || null,
+        onAction: typeof options?.onAction === 'function' ? options.onAction : null,
+      };
+
+      setToasts((prev) => [...prev.slice(-3), toastItem]);
 
       if (duration > 0) {
         const timer = setTimeout(() => {
@@ -52,9 +69,12 @@ export function ToastProvider({ children }) {
     () => ({
       showToast,
       dismissToast,
-      success: (msg, duration) => showToast(msg, 'success', duration),
-      error: (msg, duration) => showToast(msg, 'error', duration),
-      info: (msg, duration) => showToast(msg, 'info', duration),
+      success: (msg, durationOrOptions, options) =>
+        showToast(msg, 'success', durationOrOptions, options),
+      error: (msg, durationOrOptions, options) =>
+        showToast(msg, 'error', durationOrOptions, options),
+      info: (msg, durationOrOptions, options) =>
+        showToast(msg, 'info', durationOrOptions, options),
     }),
     [showToast, dismissToast]
   );

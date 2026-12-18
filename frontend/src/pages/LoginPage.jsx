@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
+import AuthLayout from '../components/AuthLayout';
+import { PageSkeleton } from '../components/Skeletons';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { getApiErrorMessage, isValidEmail } from '../utils/validation';
@@ -17,11 +19,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   if (loading) {
-    return (
-      <div className="page-loading" role="status" aria-live="polite">
-        Loading...
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (user) {
@@ -68,92 +66,91 @@ export default function LoginPage() {
   }
 
   return (
-    <section className="auth-container">
-      <div className="card auth-card">
-        <h1>Sign in</h1>
-        <p className="subtitle">Access your personal tasks and schedule.</p>
+    <AuthLayout
+      title="Sign in"
+      subtitle="Access your personal tasks and schedule."
+      footer={
+        <>
+          Don&apos;t have an account? <Link to="/register">Create one</Link>
+        </>
+      }
+    >
+      {apiError && (
+        <div className="alert alert-error" role="alert">
+          {apiError}
+        </div>
+      )}
 
-        {apiError && (
-          <div className="alert alert-error" role="alert">
-            {apiError}
-          </div>
-        )}
+      <form onSubmit={handleSubmit} className="form" noValidate>
+        <div className="field">
+          <label htmlFor="login-email">Email</label>
+          <input
+            id="login-email"
+            type="email"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (fieldErrors.email) {
+                setFieldErrors((prev) => ({ ...prev, email: '' }));
+              }
+              if (apiError) setApiError('');
+            }}
+            placeholder="you@example.com"
+            autoComplete="email"
+            disabled={submitting}
+            aria-invalid={Boolean(fieldErrors.email)}
+            aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
+            className={fieldErrors.email ? 'input-error' : undefined}
+          />
+          {fieldErrors.email && (
+            <span id="login-email-error" className="field-error" role="alert">
+              {fieldErrors.email}
+            </span>
+          )}
+        </div>
 
-        <form onSubmit={handleSubmit} className="form" noValidate>
-          <div className="field">
-            <label htmlFor="login-email">Email</label>
+        <div className="field">
+          <label htmlFor="login-password">Password</label>
+          <div className="input-group">
             <input
-              id="login-email"
-              type="email"
-              value={email}
+              id="login-password"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
               onChange={(e) => {
-                setEmail(e.target.value);
-                if (fieldErrors.email) {
-                  setFieldErrors((prev) => ({ ...prev, email: '' }));
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: '' }));
                 }
                 if (apiError) setApiError('');
               }}
-              placeholder="you@example.com"
-              autoComplete="email"
+              placeholder="Enter your password"
+              autoComplete="current-password"
               disabled={submitting}
-              aria-invalid={Boolean(fieldErrors.email)}
-              aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
-              className={fieldErrors.email ? 'input-error' : undefined}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+              className={fieldErrors.password ? 'input-error' : undefined}
             />
-            {fieldErrors.email && (
-              <span id="login-email-error" className="field-error" role="alert">
-                {fieldErrors.email}
-              </span>
-            )}
+            <button
+              type="button"
+              className="btn-toggle-visibility"
+              onClick={() => setShowPassword((prev) => !prev)}
+              disabled={submitting}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? 'Hide' : 'Show'}
+            </button>
           </div>
+          {fieldErrors.password && (
+            <span id="login-password-error" className="field-error" role="alert">
+              {fieldErrors.password}
+            </span>
+          )}
+        </div>
 
-          <div className="field">
-            <label htmlFor="login-password">Password</label>
-            <div className="input-group">
-              <input
-                id="login-password"
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (fieldErrors.password) {
-                    setFieldErrors((prev) => ({ ...prev, password: '' }));
-                  }
-                  if (apiError) setApiError('');
-                }}
-                placeholder="Enter your password"
-                autoComplete="current-password"
-                disabled={submitting}
-                aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
-                className={fieldErrors.password ? 'input-error' : undefined}
-              />
-              <button
-                type="button"
-                className="btn-toggle-visibility"
-                onClick={() => setShowPassword((prev) => !prev)}
-                disabled={submitting}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-            {fieldErrors.password && (
-              <span id="login-password-error" className="field-error" role="alert">
-                {fieldErrors.password}
-              </span>
-            )}
-          </div>
-
-          <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting ? 'Signing in...' : 'Sign in'}
-          </button>
-        </form>
-
-        <p className="auth-footer">
-          Don&apos;t have an account? <Link to="/register">Create one</Link>
-        </p>
-      </div>
-    </section>
+        <button type="submit" className="btn btn-primary btn-block" disabled={submitting}>
+          {submitting ? 'Signing in...' : 'Sign in'}
+        </button>
+      </form>
+    </AuthLayout>
   );
 }

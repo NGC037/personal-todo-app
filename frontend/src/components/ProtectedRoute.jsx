@@ -1,16 +1,13 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { PageSkeleton } from './Skeletons';
 
 export default function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="page-loading" role="status" aria-live="polite">
-        Loading...
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (!user) {
