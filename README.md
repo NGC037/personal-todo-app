@@ -263,30 +263,4 @@ Open `http://localhost:5173` in your browser.
 | `PUT` | `/api/users/change-password` | Protected | Verify current password and hash new password (6–128 chars) |
 | `DELETE` | `/api/users/account` | Protected | Confirm password and permanently delete user and all tasks |
 
-## Screenshots
 
-### Light & Dark Mode Capture Instructions
-
-1. Start both servers (`backend` on `:5000` and `frontend` on `:5173`) and open `http://localhost:5173`.
-2. Capture **Light Mode** screenshots using the navbar **Light/Dark** toggle (ensure **Dark** button is shown, indicating Light Mode is active).
-3. Click the **Dark** toggle button in the navbar (or switch your OS appearance to Dark) and capture matching **Dark Mode** screenshots.
-4. Save screenshots in `docs/screenshots/` using the filenames below, then commit them with your repository:
-
-```text
-docs/screenshots/
-├── auth-light.png
-├── auth-dark.png
-├── dashboard-list-light.png
-├── dashboard-list-dark.png
-├── dashboard-board-dark.png
-├── dashboard-calendar-light.png
-└── profile-light.png
-```
-
-| View | Light Mode | Dark Mode |
-| --- | --- | --- |
-| **Login / Register** | `docs/screenshots/auth-light.png` | `docs/screenshots/auth-dark.png` |
-| **Dashboard (List)** | `docs/screenshots/dashboard-list-light.png` | `docs/screenshots/dashboard-list-dark.png` |
-| **Dashboard (Board)** | — | `docs/screenshots/dashboard-board-dark.png` |
-| **Dashboard (Calendar)** | `docs/screenshots/dashboard-calendar-light.png` | — |
-| **Profile & Security** | `docs/screenshots/profile-light.png` | — |
